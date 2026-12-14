@@ -434,3 +434,16 @@ func newID() string {
 	}
 	return hex.EncodeToString(b[:])
 }
+
+// address pulls the address out of what a script answered: a bare string, or {url: …}.
+func address(v any) string {
+	switch x := v.(type) {
+	case string:
+		return strings.TrimSpace(x)
+	case map[string]any:
+		if u, ok := x["url"].(string); ok {
+			return strings.TrimSpace(u)
+		}
+	}
+	return ""
+}
