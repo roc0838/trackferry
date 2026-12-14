@@ -11,7 +11,9 @@ package lx
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"runtime/debug"
@@ -300,9 +302,10 @@ func (e *Engine) Call(ctx context.Context, event string, payload any) (any, erro
 	}
 }
 
-// requestAsync is `lx.request`: the script asks for an address, in Go's own time, and gets the
-// answer back in its runtime. Both the promise and the callback form are honoured, because
-// scripts of both kinds are in the wild.
+// requestAsync is `lx.request(url, options[, callback])`. A script either hands in a callback —
+// `(err, resp)`, which is what the sources in the wild do — or waits for the promise; both get
+// `{statusCode, headers, body}` and neither may block the runtime's own goroutine while the
+// address answers, so the work happens on a goroutine and comes back through the loop.
 func requestAsync(vm *goja.Runtime, loop *eventloop.EventLoop, log *slog.Logger, call goja.FunctionCall) goja.Value {
 	_url, options := "", call.Argument(1).Export()
 	cb, hasCallback := goja.AssertFunction(call.Argument(2))
@@ -327,6 +330,10 @@ func requestAsync(vm *goja.Runtime, loop *eventloop.EventLoop, log *slog.Logger,
 			if t > 0 {
 				timeout = time.Duration(t) * time.Millisecond
 			}
+		case int:
+			if t > 0 {
+				timeout = time.Duration(t) * time.Millisecond
+			}
 		case float64:
 			if t > 0 {
 				timeout = time.Duration(t) * time.Millisecond
@@ -345,39 +352,47 @@ func requestAsync(vm *goja.Runtime, loop *eventloop.EventLoop, log *slog.Logger,
 		}
 	}
 
-	promise, resolve, reject := vm.NewPromise()
+	var promise *goja.Promise
+	var resolve, reject func(any) error
+	if !hasCallback {
+		promise, resolve, reject = vm.NewPromise()
+	}
+
 	go func() {
 		defer func() {
-			if r := recover(); r != nil {
-				if log != nil {
-					log.Warn("音源脚本请求崩了", "地址", _url, "原因", r)
-				}
+			if r := recover(); r != nil && log != nil {
+				log.Warn("音源脚本请求崩了", "地址", _url, "原因", r)
 			}
 		}()
 
 		ctx, cancel := context.WithTimeout(context.Background(), timeout)
 		defer cancel()
-		var rd *strings.Reader
+
+		reply := func(data map[string]any, failure string) {
+			runOnLoop(loop, log, "request-answer", func(vm *goja.Runtime) {
+				if hasCallback {
+					if failure != "" {
+						cb(vm.ToValue(vm.NewGoError(errors.New(failure)))) // (err)
+						return
+					}
+					cb(goja.Undefined(), vm.ToValue(data)) // (err, resp)
+					return
+				}
+				if failure != "" {
+					reject(vm.ToValue(failure))
+					return
+				}
+				resolve(vm.ToValue(data))
+			})
+		}
+
+		var rd io.Reader
 		if body != "" {
 			rd = strings.NewReader(body)
 		}
-		var req *http.Request
-		var err error
-		if rd != nil {
-			req, err = http.NewRequestWithContext(ctx, method, _url, rd)
-		} else {
-			req, err = http.NewRequestWithContext(ctx, method, _url, nil)
-		}
-		fail := func(msg string) {
-			runOnLoop(loop, log, "request-error", func(vm *goja.Runtime) {
-				if hasCallback {
-					_, _ = cb(goja.Undefined(), vm.ToValue(map[string]any{"message": msg}), goja.Undefined())
-				}
-				reject(vm.ToValue(msg))
-			})
-		}
+		req, err := http.NewRequestWithContext(ctx, method, _url, rd)
 		if err != nil {
-			fail(err.Error())
+			reply(nil, err.Error())
 			return
 		}
 		req.Header.Set("User-Agent", userAgentOf())
@@ -387,21 +402,22 @@ func requestAsync(vm *goja.Runtime, loop *eventloop.EventLoop, log *slog.Logger,
 
 		resp, err := (&http.Client{Timeout: timeout}).Do(req)
 		if err != nil {
-			fail(err.Error())
+			reply(nil, err.Error())
 			return
 		}
 		defer resp.Body.Close()
 		data, _ := readAll(resp.Body, maxScriptBody)
 
-		runOnLoop(loop, log, "request-ok", func(vm *goja.Runtime) {
-			result := map[string]any{"statusCode": resp.StatusCode, "body": string(data)}
-			if hasCallback {
-				_, _ = cb(goja.Undefined(), goja.Null(), vm.ToValue(result))
-			}
-			resolve(vm.ToValue(result))
-		})
+		hs := make(map[string]string, len(resp.Header))
+		for k, v := range resp.Header {
+			hs[k] = strings.Join(v, ", ")
+		}
+		reply(map[string]any{"statusCode": resp.StatusCode, "headers": hs, "body": string(data)}, "")
 	}()
 
+	if promise == nil {
+		return goja.Undefined()
+	}
 	return vm.ToValue(promise)
 }
 
