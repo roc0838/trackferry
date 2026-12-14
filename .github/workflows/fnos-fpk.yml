@@ -1,0 +1,96 @@
+name: fnOS 应用包（fpk）
+
+# 在 GitHub 上直接把飞牛应用包打出来，产物挂在 Release 里下载。
+#
+# 两个入口：
+#   - Actions 页面点 Run workflow（手动）
+#   - 推一个 v* 标签（例如 v2.0.0）
+#
+# 包是未签名的（--nosign），飞牛应用中心上架要签名；侧载安装不需要。
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  fpk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      # 前端产物要嵌进 Go 程序（web/dist → internal/webui/dist），所以先建前端。
+      - name: 构建前端
+        run: |
+          cd web
+          npm ci --no-audit --no-fund
+          npm run build
+
+      # 洛雪引擎带来的新依赖（goja）：第一次跑会把 go.mod / go.sum 补齐并提交回去。
+      - name: 依赖对齐
+        run: |
+          go mod tidy
+          if [ -n "$(git status --porcelain go.mod go.sum)" ]; then
+            git config user.name "trackferry-bot"
+            git config user.email "trackferry-bot@users.noreply.github.com"
+            git add go.mod go.sum
+            git commit -m "chore: go mod tidy（洛雪音源引擎依赖 goja）"
+            git push
+          fi
+
+      - name: 编译检查
+        run: |
+          go build ./...
+          go vet ./...
+
+      - name: 安装 fnpack
+        run: |
+          curl -fsSL https://static2.fnnas.com/fnpack/fnpack-1.3.3-linux-amd64 -o /usr/local/bin/fnpack
+          chmod +x /usr/local/bin/fnpack
+          fnpack --help | head -20
+
+      # x86 与 arm 两个包，未签名，侧载安装用。
+      - name: 打 fpk
+        run: bash fnos-app/build.sh --nosign
+
+      - name: 版本号
+        id: v
+        run: echo "version=$(tr -d '[:space:]' < VERSION)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: trackferry-fnos-fpk
+          path: dist/*.fpk
+          if-no-files-found: error
+
+      - name: 挂到 Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.v.outputs.version }}
+          name: TrackFerry ${{ steps.v.outputs.version }}（洛雪音源）
+          make_latest: true
+          body: |
+            飞牛应用包（fnOS fpk），x86 与 arm 各一个，**未签名**，侧载安装即可。
+
+            这一版新增「洛雪」在线音源：网页「在线音源」里上传 js 音源脚本（洛雪自定义音源），
+            由内置的洛雪服务跑脚本取直链；脚本可单独开关、拖动排序、删除。
+
+            安装：飞牛 → 应用中心 → 手动安装（选对应的 .fpk）。
+          files: dist/*.fpk

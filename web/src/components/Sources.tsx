@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
-import { api, ApiError, type CacheStatus, type FillStatus, type Quality, type SourceHealth } from '../api';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { api, ApiError, type CacheStatus, type FillStatus, type LxState, type Quality, type SourceHealth } from '../api';
 import { clock } from '../copy';
 import { size } from './Storage';
 import { openSetting, Setting, WavesIcon, type Light } from './Setting';
@@ -47,6 +47,7 @@ export function Sources({ onLight }: { onLight: (l: Light) => void }) {
           );
         })}
       </ul>
+      <LxScripts onChanged={load} />
       {quality && (
         <div className="kept">
           <div><b>在线音质</b><small>{quality === 'high' ? '要最高' : '省流量'}。和本机播放器、音箱的音质放在一起，在“音质”里改</small></div>
@@ -78,5 +79,84 @@ export function Sources({ onLight }: { onLight: (l: Light) => void }) {
       )}
       {error && <p className="field-error">{error}</p>}
     </Setting>
+  );
+}
+
+/** 音源脚本：上传到洛雪服务的 js 音源，排在前面的先搜、先播。 */
+function LxScripts({ onChanged }: { onChanged: () => void }) {
+  const [state, setState] = useState<LxState | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [from, setFrom] = useState<number | null>(null);
+  const file = useRef<HTMLInputElement>(null);
+
+  useEffect(() => { api.lxScripts().then(setState).catch(() => {}); }, []);
+  const scripts = state?.scripts ?? [];
+
+  const upload = async (f: File) => {
+    setUploading(true);
+    try {
+      const code = await f.text();
+      setState(await api.lxAddScript(f.name.replace(/\.js$/i, ''), code));
+      setError(null);
+      onChanged();
+    } catch (e) {
+      setError((e as ApiError).message);
+    } finally {
+      setUploading(false);
+      if (file.current) file.current.value = '';
+    }
+  };
+
+  const put = async (id: string, on: boolean) => {
+    try { setState(await api.lxSetScript(id, on)); setError(null); onChanged(); } catch (e) { setError((e as ApiError).message); }
+  };
+  const drop = async (id: string) => {
+    try { setState(await api.lxRemoveScript(id)); setError(null); onChanged(); } catch (e) { setError((e as ApiError).message); }
+  };
+  const move = async (to: number) => {
+    if (from === null || from === to) return;
+    const ids = scripts.map((s) => s.id);
+    const [moved] = ids.splice(from, 1);
+    ids.splice(to, 0, moved);
+    setFrom(null);
+    try { setState(await api.lxOrderScripts(ids)); setError(null); } catch (e) { setError((e as ApiError).message); }
+  };
+
+  return (
+    <div className="lx-scripts">
+      <div className="lx-head">
+        <div>
+          <b>音源脚本</b>
+          <small>上传 js 音源，由 TrackFerry 内置的洛雪服务解析；关掉的脚本不参与搜索。按住左边的 ⋮⋮ 上下拖动，排在前面的先搜、先播。</small>
+        </div>
+        <button className="btn btn-small btn-quiet" disabled={uploading} onClick={() => file.current?.click()}>
+          {uploading ? '正在上传' : '上传脚本'}
+        </button>
+        <input ref={file} type="file" accept=".js,text/javascript,application/javascript" hidden
+          onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); }} />
+      </div>
+      {scripts.length > 0 && (
+        <ul className="lx-list">
+          {scripts.map((s, i) => (
+            <li key={s.id} className={`lx-row${s.enabled ? '' : ' off'}${from === i ? ' moving' : ''}`} draggable
+              onDragStart={() => setFrom(i)}
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={() => move(i)}
+              onDragEnd={() => setFrom(null)}>
+              <span className="lx-drag" aria-hidden="true">⋮⋮</span>
+              <SourceIcon name="lx" />
+              <span className="lx-name">
+                <b>{s.name}</b>
+                <small>{s.error ? <span className="bad">{s.error}</span> : s.enabled ? `可用 · ${Object.keys(s.platforms ?? {}).length} 个平台` : '已关闭'}</small>
+              </span>
+              <button className="btn btn-small btn-quiet" onClick={() => drop(s.id)}>删除</button>
+              <label className="switch"><input type="checkbox" role="switch" checked={s.enabled} aria-label={`使用${s.name}`} onChange={(e) => put(s.id, e.target.checked)} /><span /></label>
+            </li>
+          ))}
+        </ul>
+      )}
+      {error && <p className="field-error">{error}</p>}
+    </div>
   );
 }

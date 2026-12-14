@@ -1,7 +1,7 @@
 import type { Candidate, Layer, LayerName, LayerState, Route, RunOutcome, TakeoverRun } from './api';
 
-export const stops: LayerName[] = ['library', 'kuwo', 'kugou', 'migu', 'netease', 'xiaomi'];
-const builtIn: Record<string, string> = { library: '曲库', kuwo: '酷我', kugou: '酷狗', migu: '咪咕', netease: '网易云', xiaomi: '小爱' };
+export const stops: LayerName[] = ['library', 'kuwo', 'kugou', 'migu', 'netease', 'lx', 'xiaomi'];
+const builtIn: Record<string, string> = { library: '曲库', kuwo: '酷我', kugou: '酷狗', migu: '咪咕', netease: '网易云', lx: '洛雪', xiaomi: '小爱' };
 /** Names of the music servers people added, learnt from whatever lists the platforms. */
 const named: Record<string, string> = {};
 /** The software each of those servers runs, for its logo: navidrome, gonic… */
@@ -50,6 +50,7 @@ export const stopLabel = new Proxy(builtIn, {
 
 /** 来源分类的标准展示名称。 */
 export const originLabels: Record<string, string> = {
+  lx: '洛雪',
   qq: 'QQ 音乐',
   qishui: '汽水音乐',
   netease: '网易云',

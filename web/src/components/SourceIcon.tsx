@@ -61,6 +61,11 @@ const tiles: Record<string, TileSpec> = {
     to: '#d82243',
     glyph: <path d="M16.6 5.7v8.75a2.35 2.35 0 1 1-1.5-2.2V8.6l-4.6 1.05v5.85a2.35 2.35 0 1 1-1.5-2.2V7.8c0-.54.37-1.01.9-1.13l5.7-1.3a.8.8 0 0 1 1 .3z" />,
   },
+  lx: {
+    from: '#8f74f2',
+    to: '#5534c4',
+    glyph: <path fill="none" stroke="#fff" strokeWidth="1.95" strokeLinecap="round" d="M5.6 14.6V9.4M9.2 16.4V7.6M12.8 15.2V8.8M16.4 13.4v-2.8M20 15.8v-7.6" />,
+  },
   xiami: {
     from: '#ff8f2b',
     to: '#e0580c',

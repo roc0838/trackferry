@@ -38,6 +38,7 @@ import (
 	"trackferry/internal/home"
 	"trackferry/internal/hooks"
 	"trackferry/internal/intent"
+	"trackferry/internal/lx"
 	"trackferry/internal/library"
 	"trackferry/internal/lists"
 	"trackferry/internal/live"
@@ -546,6 +547,19 @@ func serve() error {
 	}
 	go netease.Run(ctx)
 	sources := online.New(log, client, &online.Kuwo{Client: client}, &online.Kugou{Client: client}, &online.Migu{Client: client}, netease)
+	// 洛雪: the js 音源 people upload. Scripts are what turn a song into an address, so the source
+	// joins the others only while at least one of them is switched on.
+	lxm, lxErr := lx.Open(filepath.Join(private, "lx"), filepath.Join(private, "lx.json"), log)
+	if lxErr != nil {
+		log.Warn("洛雪　音源脚本的清单读不出来，按没有处理", "原因", lxErr)
+		lxm = nil
+	}
+	if lxm != nil {
+		if lxm.Active() {
+			sources.Put(&online.LX{M: lxm, Client: client})
+		}
+		go lxm.Load()
+	}
 	// Online songs once shown stay playable by their key: across restarts, and long after the search.
 	sources.Remember = func(songs map[string]online.Saved) {
 		rows := make(map[string]string, len(songs))
@@ -847,7 +861,7 @@ func serve() error {
 	options := api.Options{
 		Config: cfg, DeployURL: deployURL, Store: st, Token: token, SetupCodePath: setupCodePath, Packaged: os.Getenv("TRACKFERRY_PACKAGED") != "", AI: voiceAI,
 		Build: api.Build{Version: version, Commit: commit}, Boot: boot,
-		Xiaomi: xm, Observer: obs, Engine: engine, Stream: streams, Library: lib, NetCovers: covers, Fill: filler, Cache: kept, Spaces: spaces, Space: budget, TranscodeData: mp3Data, TranscodeCache: mp3Cache, SongsAt: songsAt, CacheDisk: cacheDisk, PackageCache: pkgCache, Router: router, Lists: shelf, Subsonic: servers, Acquire: acq, MediaServers: []api.MediaServer{navidrome, jellyfin, emby}, Feiniu: fn, Netease: netease, Hooks: pushes, Comments: &comments.Service{Client: client}, Live: hub, Home: atHome, Played: played, Dispatcher: dispatcher, Web: webui.Handler(), Log: log, LogRing: logRing, Alarms: alarmSvc, Update: checker, Funding: fund, SetupLog: showCode,
+		Xiaomi: xm, Observer: obs, Engine: engine, Stream: streams, Library: lib, NetCovers: covers, Fill: filler, Cache: kept, Spaces: spaces, Space: budget, TranscodeData: mp3Data, TranscodeCache: mp3Cache, SongsAt: songsAt, CacheDisk: cacheDisk, PackageCache: pkgCache, Router: router, Lists: shelf, Subsonic: servers, Acquire: acq, MediaServers: []api.MediaServer{navidrome, jellyfin, emby}, Feiniu: fn, Netease: netease, Lx: lxm, Hooks: pushes, Comments: &comments.Service{Client: client}, Live: hub, Home: atHome, Played: played, Dispatcher: dispatcher, Web: webui.Handler(), Log: log, LogRing: logRing, Alarms: alarmSvc, Update: checker, Funding: fund, SetupLog: showCode,
 	}
 	if tvEndpoint != nil {
 		defer tvEndpoint.Close()

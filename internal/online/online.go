@@ -52,6 +52,7 @@ type Candidate struct {
 	Why        string        `json:"why,omitempty"`  // not the song asked for
 	Album      string        `json:"album,omitempty"`
 	Cover      string        `json:"cover,omitempty"` // NetCover ID of the platform's picture
+	Meta       json.RawMessage `json:"meta,omitempty"` // what a script needs to know of the song (洛雪: its songInfo)
 	Format     string        `json:"-"`               // the file as kept, when a Shaper says: flac, mp3, alac…
 	File       Tech          `json:"-"`               // and what more the Shaper says of that file, for showing it
 	lyric      string        // where the platform keeps the lyrics, when the search says
@@ -866,7 +867,24 @@ func (s *Service) tryAt(ctx context.Context, src Source, c Candidate, q Quality)
 			return st, nil
 		}
 	}
-	return s.check(ctx, u, c.Duration)
+	return s.check(ctx, u, c.Duration, s.clientFor(src))
+}
+
+// Reachable is a platform whose addresses live on hosts only it knows: 洛雪 scripts hand out
+// whatever address they like, and the client they name is what fetches it.
+type Reachable interface {
+	Fetch() *http.Client
+}
+
+// clientFor is the client that reaches a platform's addresses: its own when it has one, else
+// the usual guard.
+func (s *Service) clientFor(src Source) *http.Client {
+	if r, ok := src.(Reachable); ok {
+		if c := r.Fetch(); c != nil {
+			return c
+		}
+	}
+	return s.probe
 }
 
 // Trusted is a platform that can vouch for an address without it being probed: a music server
@@ -877,8 +895,8 @@ type Trusted interface {
 }
 
 // check probes an address: it must answer with audio about as long as the song.
-func (s *Service) check(ctx context.Context, u string, want time.Duration) (Stream, error) {
-	body, total, ctype, err := s.fetch(ctx, u, 0)
+func (s *Service) check(ctx context.Context, u string, want time.Duration, client *http.Client) (Stream, error) {
+	body, total, ctype, err := s.fetch(ctx, u, 0, client)
 	if err != nil {
 		return Stream{}, err
 	}
@@ -889,7 +907,7 @@ func (s *Service) check(ctx context.Context, u string, want time.Duration) (Stre
 			if n >= total {
 				return Stream{}, ErrNoAudio
 			}
-			if body, _, _, err = s.fetch(ctx, u, n); err != nil {
+			if body, _, _, err = s.fetch(ctx, u, n, client); err != nil {
 				return Stream{}, err
 			}
 		} else {
@@ -907,14 +925,17 @@ func (s *Service) check(ctx context.Context, u string, want time.Duration) (Stre
 	return Stream{URL: u, Duration: d, Type: ctype, Kbps: info.Kbps, SampleRate: info.SampleRate}, nil
 }
 
-func (s *Service) fetch(ctx context.Context, u string, from int64) (b []byte, total int64, ctype string, err error) {
+func (s *Service) fetch(ctx context.Context, u string, from int64, client *http.Client) (b []byte, total int64, ctype string, err error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
 		return nil, 0, "", ErrNoAudio
 	}
 	req.Header.Set("User-Agent", userAgent)
 	req.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", from, from+32<<10-1))
-	resp, err := s.probe.Do(req)
+	if client == nil {
+		client = s.probe
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		return nil, 0, "", unaddressed(err)
 	}
@@ -1031,7 +1052,7 @@ func (s *Service) OpenerFor(f *Found, p Player) func(ctx context.Context, rng st
 					continue
 				}
 				var resp *http.Response
-				if resp, err = s.open(ctx, addr, rng); err == nil {
+				if resp, err = s.open(ctx, addr, rng, s.clientFor(src)); err == nil {
 					if resp.StatusCode != http.StatusRequestedRangeNotSatisfiable && !chosen.CompareAndSwap(0, index) && chosen.Load() != index {
 						resp.Body.Close()
 						err = ErrNoAudio
@@ -1063,7 +1084,7 @@ func (s *Service) OpenerFor(f *Found, p Player) func(ctx context.Context, rng st
 }
 
 // open asks for the bytes at addr. A refusal comes back as an error.
-func (s *Service) open(ctx context.Context, addr, rng string) (*http.Response, error) {
+func (s *Service) open(ctx context.Context, addr, rng string, client *http.Client) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, addr, nil)
 	if err != nil {
 		return nil, err
@@ -1072,7 +1093,10 @@ func (s *Service) open(ctx context.Context, addr, rng string) (*http.Response, e
 	if rng != "" {
 		req.Header.Set("Range", rng)
 	}
-	resp, err := s.probe.Do(req)
+	if client == nil {
+		client = s.probe
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		return nil, unaddressed(err)
 	}

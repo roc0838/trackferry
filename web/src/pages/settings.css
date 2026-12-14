@@ -462,3 +462,15 @@
 .check-grid { display: flex; flex-wrap: wrap; gap: 8px 14px; padding: 4px 0; }
 .check-item { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; cursor: pointer; }
 .list-managers-badge { margin: 4px 0 0; font-size: 13px; }
+
+/* ---- 音源脚本（洛雪）：上传的 js 音源，可开关、可排序 ---- */
+.lx-scripts { margin-top: 18px; padding-top: 20px; border-top: 1px solid var(--line); }
+.lx-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; }
+.lx-head > div { flex: 1 1 300px; display: grid; gap: 4px; } .lx-head b { font-weight: 420; } .lx-head small { color: var(--ink3); line-height: 1.5; }
+.lx-list { margin: 8px 0 0; padding: 0; list-style: none; }
+.lx-row { display: grid; grid-template-columns: 16px 38px minmax(0, 1fr) auto auto; gap: 14px; align-items: center; min-height: 56px; padding: 7px 0; border-top: 1px solid var(--line); cursor: grab; }
+.lx-row.moving { opacity: .45; }
+.lx-row.off .src-icon { filter: saturate(0); opacity: .45; }
+.lx-drag { color: var(--ink3); font-size: 13px; letter-spacing: -2px; user-select: none; cursor: grab; }
+.lx-name { display: grid; min-width: 0; } .lx-name b { font-weight: 420; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .lx-name small { color: var(--ink3); overflow-wrap: anywhere; }
+@media (max-width: 640px) { .lx-row { grid-template-columns: 14px 34px minmax(0, 1fr) auto; gap: 10px; } .lx-row .btn { display: none; } }

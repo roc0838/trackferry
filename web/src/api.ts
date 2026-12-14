@@ -38,7 +38,7 @@ export interface CommentsPage { on: boolean; matched?: 'id' | 'original' | 'cove
 export interface CommentsPrefs { on: boolean; covers: boolean }
 /** A music server people added, as one of the online platforms. */
 export type ServerSource = `subsonic-${string}`;
-export type OnlineSource = 'kuwo' | 'kugou' | 'migu' | 'netease' | ServerSource;
+export type OnlineSource = 'kuwo' | 'kugou' | 'migu' | 'netease' | 'lx' | ServerSource;
 
 /** An album or an artist found online: opened, it is the list "album:netease:ID" / "artist:netease:ID". */
 export interface OnlineShelf { kind: 'album' | 'artist'; id: string; source: string; origin?: string; name: string; artist?: string; cover?: string; songs?: number; albums?: number; released_ms?: number }
@@ -323,7 +323,7 @@ export interface Command {
 /** Online audio: about 128 kbps, or 320 kbps where the platform has it. */
 export type Quality = 'standard' | 'high';
 
-export type LayerName = 'library' | 'kuwo' | 'kugou' | 'migu' | 'netease' | 'xiaomi' | ServerSource;
+export type LayerName = 'library' | 'kuwo' | 'kugou' | 'migu' | 'netease' | 'lx' | 'xiaomi' | ServerSource;
 export type LayerState = 'hit' | 'miss' | 'ambiguous' | 'restricted' | 'error' | 'timeout' | 'disabled' | 'open' | 'skipped' | 'asking';
 
 export interface Candidate {
@@ -546,6 +546,25 @@ export interface SourceHealth {
   last_at_ms: number;
   last_error?: string;
   open_until_ms?: number;
+}
+
+/** 一个上传到 TrackFerry 的 js 音源（洛雪自定义音源脚本）。 */
+export interface LxScript {
+  id: string;
+  name: string;
+  enabled: boolean;
+  added_at: number;
+  size?: number;
+  /** 起不来时的原因；能起来的脚本这里是空的。 */
+  error?: string;
+  /** 脚本自己上报的能力：平台 → actions（musicUrl / search / lyric …）。 */
+  platforms?: Record<string, string[]>;
+}
+
+export interface LxState {
+  scripts: LxScript[];
+  active: boolean;
+  sources?: SourceHealth[];
 }
 
 export interface Intent {
@@ -1004,6 +1023,11 @@ export const api = {
   setCastMP3: (mp3: boolean) => request<{ cast_mp3: boolean }>('PUT', '/api/library/cast', { mp3 }),
   sources: () => request<{ sources: SourceHealth[] }>('GET', '/api/sources'),
   setSource: (name: string, enabled: boolean) => { sources.turn++; return request<{ sources: SourceHealth[] }>('PATCH', `/api/sources/${name}`, { enabled }).finally(() => { sources.turn++; }); },
+  lxScripts: () => request<LxState>('GET', '/api/lx/scripts'),
+  lxAddScript: (name: string, code: string) => { sources.turn++; return request<LxState>('POST', '/api/lx/scripts', { name, code }).finally(() => { sources.turn++; }); },
+  lxSetScript: (id: string, enabled: boolean) => { sources.turn++; return request<LxState>('PATCH', `/api/lx/scripts/${encodeURIComponent(id)}`, { enabled }).finally(() => { sources.turn++; }); },
+  lxOrderScripts: (ids: string[]) => request<LxState>('PUT', '/api/lx/scripts/order', { ids }),
+  lxRemoveScript: (id: string) => { sources.turn++; return request<LxState>('DELETE', `/api/lx/scripts/${encodeURIComponent(id)}`).finally(() => { sources.turn++; }); },
   press: (id: string, action: Press, with_: { volume?: number; mode?: PlayMode; position?: number; run_id?: number } = {}, signal?: AbortSignal) => request<void>('POST', `/api/devices/${encodeURIComponent(id)}/control`, { action, ...with_ }, signal),
   controls: (id: string) => request<Controls>('GET', `/api/devices/${encodeURIComponent(id)}/control`),
   queue: (id: string, from = 0) => request<Queue>('GET', `/api/devices/${encodeURIComponent(id)}/queue?from=${from}`).then((q) => {

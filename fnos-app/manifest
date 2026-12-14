@@ -1,5 +1,5 @@
 appname=trackferry
-version=1.22.0
+version=2.0.0
 display_name=TrackFerry
 desc=掌管音响的神。说一句歌名，它先翻 NAS 上的曲库；曲库没有就去酷我、酷狗、咪咕、网易云找；都没有，把话还给小爱。找得到的歌可以放进小爱音箱、电视、Chromecast、DLNA 音响，也能在电脑和手机上直接听。
 source=thirdparty
@@ -16,4 +16,4 @@ service_port=18561
 checkport=false
 disable_authorization_path=false
 install_type=
-changelog=1.22.0：Beta 版，可能不稳定，升级前请先备份数据目录。曲库新增「全部歌曲」，可按收录时间或歌名翻页浏览；安卓和 Windows 管理员可管理家庭成员、登录设备和歌单管理者。随机播放改成真打乱列表，各端一致。修复对音箱说「随机播放」只放一首就停；小米智能音箱 2 Pro 接管播放不再报错；L05C 等音箱的 AI 播报不再卡在等待；飞牛音乐插件生成的歌单不再报错。Windows 播放键和设备面板重做，在线歌不再显示音质未知。安卓调音不再破音，三键导航下按钮不再被挡住。
+changelog=2.0.0：新增「洛雪」在线音源，可在网页上传 js 音源脚本，按顺序取直链；洛雪脚本关掉就不参与搜索。

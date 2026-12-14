@@ -1,6 +1,7 @@
 package online
 
 import (
+	"encoding/json"
 	"strings"
 	"time"
 )
@@ -21,6 +22,7 @@ type Saved struct {
 	Cover      string `json:"cover,omitempty"`
 	Lyric      string `json:"lyric,omitempty"`
 	Format     string `json:"format,omitempty"`
+	Meta       string `json:"meta,omitempty"` // 洛雪 songInfo, kept so a saved song plays again after a restart
 	File       *Tech  `json:"file,omitempty"` // what a Shaper said of the file as kept
 }
 
@@ -29,7 +31,7 @@ func Save(f *Found) Saved {
 	c := f.Candidate
 	saved := Saved{Source: c.Source, Origin: c.Origin, ID: c.ID, Ref: c.ref, Title: c.Title, Artist: c.Artist,
 		DurationMS: f.Stream.Duration.Milliseconds(), ListedMS: c.Duration.Milliseconds(), Kbps: f.Stream.Kbps, SampleRate: f.Stream.SampleRate,
-		Album: c.Album, Cover: c.Cover, Lyric: c.lyric, Format: c.Format}
+		Album: c.Album, Cover: c.Cover, Lyric: c.lyric, Format: c.Format, Meta: string(c.Meta)}
 	if c.File != (Tech{}) {
 		file := c.File
 		saved.File = &file
@@ -44,7 +46,7 @@ func (s Saved) Found() *Found {
 		file = *s.File
 	}
 	return &Found{Candidate: Candidate{Source: s.Source, Origin: s.Origin, ID: s.ID, Key: s.Source + ":" + s.ID, ref: s.Ref, Title: s.Title, Artist: s.Artist,
-		Duration: time.Duration(s.ListedMS) * time.Millisecond, DurationMS: s.ListedMS, Album: s.Album, Cover: s.Cover, Format: s.Format, File: file, lyric: s.Lyric},
+		Duration: time.Duration(s.ListedMS) * time.Millisecond, DurationMS: s.ListedMS, Album: s.Album, Cover: s.Cover, Format: s.Format, File: file, lyric: s.Lyric, Meta: json.RawMessage(s.Meta)},
 		Stream: Stream{Duration: time.Duration(s.DurationMS) * time.Millisecond, Type: "audio/mpeg", Kbps: s.Kbps, SampleRate: s.SampleRate}}
 }
 

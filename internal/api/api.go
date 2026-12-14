@@ -34,6 +34,7 @@ import (
 	"trackferry/internal/home"
 	"trackferry/internal/hooks"
 	"trackferry/internal/library"
+	"trackferry/internal/lx"
 	"trackferry/internal/lists"
 	"trackferry/internal/live"
 	"trackferry/internal/logx"
@@ -99,6 +100,7 @@ type Options struct {
 	MediaServers []MediaServer     // Navidrome, Jellyfin, Emby: servers that can provide the library
 	Feiniu       *feiniu.Manager   // nil: no 飞牛音乐 in this server
 	Netease      *online.Netease   // nil: no 网易云 login
+	Lx           *lx.Manager      // the js 音源 people uploaded; nil: 洛雪 not offered
 	Hooks        *hooks.Service    // nil: no event push
 	Comments     *comments.Service // 网易云 hot comments; nil: none
 	Live         *live.Hub         // nil: no live view
@@ -459,6 +461,12 @@ func (s *Server) Handler() http.Handler {
 		member("POST /api/charts/{platform}/{key}/save", s.chartSave)
 		admin("GET /api/sources", s.sourceList)
 		admin("PATCH /api/sources/{name}", s.sourceUpdate)
+		// 洛雪: the js 音源 people uploaded, and the order they are tried in.
+		admin("GET /api/lx/scripts", s.lxScripts)
+		admin("POST /api/lx/scripts", s.lxAddScript)
+		admin("PUT /api/lx/scripts/order", s.lxOrderScripts)
+		admin("PATCH /api/lx/scripts/{id}", s.lxEditScript)
+		admin("DELETE /api/lx/scripts/{id}", s.lxDeleteScript)
 		if s.Subsonic != nil {
 			admin("GET /api/sources/subsonic", s.subsonicList)
 			admin("POST /api/sources/subsonic/try", s.subsonicTry)
