@@ -124,7 +124,13 @@ for a in $arches; do
         grep -qx "$f" <<< "$list" || fail "$(basename "$fpk") 里缺 $f"
     done
     tar -xzOf "$fpk" manifest | grep -Eq "^platform[[:space:]]*=[[:space:]]*$a\$" || fail "$(basename "$fpk") 的 platform 不是 $a"
-    tar -xzOf "$fpk" app.tgz | tar -tzf - | grep -qx "server/trackferry-$goarch" || fail "$(basename "$fpk") 里没有 trackferry-$goarch"
+    # 先落到文件再看：管道接 grep -q 时 grep 命中即退出，GNU tar 会因写不进去报错，
+    # 在 CI（set -o pipefail）里会被误判成打包失败。
+    listdir="$(mktemp -d)"
+    tar -xzOf "$fpk" app.tgz > "$listdir/app.tgz" || fail "$(basename "$fpk") 里没有 app.tgz"
+    tar -tzf "$listdir/app.tgz" > "$listdir/app.list" || fail "$(basename "$fpk") 的 app.tgz 读不出来"
+    grep -qx "server/trackferry-$goarch" "$listdir/app.list" || fail "$(basename "$fpk") 里没有 trackferry-$goarch"
+    rm -rf "$listdir"
     if [ $sign = 1 ]; then
         for f in META-INF/checksums.json META-INF/developer.crt META-INF/signature.json; do
             grep -qx "$f" <<< "$list" || fail "$(basename "$fpk") 没签上：缺 $f"
