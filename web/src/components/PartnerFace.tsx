@@ -35,8 +35,8 @@ const ready = new Set<string>();
 
 /**
  * A partner's picture as the service sends it. 没加载好之前先显示占位头像，图在后台加载，
- * 加载好了再淡入换上；一时取不到的过一会儿再试几次（服务端正在后台把头像取下来存盘）。
- * 头像文件名带着图的指纹，浏览器长期缓存，下次打开直接从缓存拿。
+ * 加载好了再淡入换上。取不到就不再重试：连不上赞赏服务时，服务端会在 25 秒后回 404，
+ * 反复拉四次只会让页面白等一分钟；头像文件名带着图的指纹，下次打开会重新取。
  */
 export function PartnerFace({ p, size, className = 'pf-face' }: { p: Partner; size: number; className?: string }) {
   const src = p.avatar ? `/api/about/partners/avatar/${encodeURIComponent(p.avatar)}` : '';
@@ -44,16 +44,12 @@ export function PartnerFace({ p, size, className = 'pf-face' }: { p: Partner; si
   useEffect(() => {
     if (!src || ready.has(src)) { setShown(!!src); return; }
     setShown(false);
-    let live = true, tries = 0, timer = 0;
-    const load = () => {
-      const img = new Image();
-      img.decoding = 'async';
-      img.onload = () => { ready.add(src); if (live) setShown(true); };
-      img.onerror = () => { if (live && ++tries < 4) timer = window.setTimeout(load, 8000 * tries); };
-      img.src = src;
-    };
-    load();
-    return () => { live = false; clearTimeout(timer); };
+    let live = true;
+    const img = new Image();
+    img.decoding = 'async';
+    img.onload = () => { ready.add(src); if (live) setShown(true); };
+    img.src = src;
+    return () => { live = false; img.onload = null; };
   }, [src]);
   if (!src || !shown) return <Faceless seed={p.id} className={className} />;
   return <img className={`${className} pf-in`} src={src} alt="" width={size} height={size} decoding="async" />;

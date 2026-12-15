@@ -38,6 +38,11 @@ func (*LX) Brand() string { return "" }
 // answer may take a while.
 func (*LX) SearchBudget() time.Duration { return 4500 * time.Millisecond }
 
+// ResolveBudget implements ResolveSource: a script tries several services in turn, and the
+// first one can be slow. Eight seconds is enough for the usual chain without holding a
+// voice lookup back for long when there is no address to be had.
+func (*LX) ResolveBudget() time.Duration { return 8 * time.Second }
+
 // Search implements Source: every platform is asked at once, answers are kept in the fixed
 // order of preference rather than whoever replied first.
 func (l *LX) Search(ctx context.Context, q string) ([]Candidate, error) {

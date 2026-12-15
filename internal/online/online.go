@@ -92,6 +92,12 @@ type SlowSource interface {
 	SearchBudget() time.Duration
 }
 
+// ResolveSource 表示取直链比默认平台慢的音源。洛雪脚本要依次问几个接口，
+// 默认 5 秒会在脚本给出地址之前把请求掐断；它只放宽取直链，不影响搜索。
+type ResolveSource interface {
+	ResolveBudget() time.Duration
+}
+
 // Kinds of failure.
 var (
 	ErrRestricted = errors.New("会员或付费歌曲")
@@ -1070,7 +1076,7 @@ func (s *Service) OpenerFor(f *Found, p Player) func(ctx context.Context, rng st
 			if try > 0 || ctx.Err() != nil || src == nil {
 				return nil, err
 			}
-			rctx, cancel := context.WithTimeout(ctx, totalBudget)
+			rctx, cancel := context.WithTimeout(ctx, resolveBudget(src, totalBudget))
 			st, rerr := s.resolveOne(rctx, src, f.Candidate)
 			cancel()
 			if rerr != nil {
@@ -1313,7 +1319,19 @@ func (g guard) RoundTrip(r *http.Request) (*http.Response, error) {
 	return g.next.RoundTrip(r)
 }
 
+// resolveBudget gives one source its own time to hand out an address. Other platforms keep
+// the budget their path already had; only a source that declares ResolveSource gets more.
+func resolveBudget(src Source, fallback time.Duration) time.Duration {
+	if slow, ok := src.(ResolveSource); ok {
+		if b := slow.ResolveBudget(); b > 0 {
+			return b
+		}
+	}
+	return fallback
+}
+
 func (s *Service) findBudget() time.Duration {
+	budget := totalBudget
 	for _, e := range s.all() {
 		s.mu.Lock()
 		on := e.enabled && !time.Now().Before(e.open)
@@ -1321,11 +1339,19 @@ func (s *Service) findBudget() time.Duration {
 		if !on {
 			continue
 		}
-		if slow, ok := e.src.(SlowSource); ok && slow.SearchBudget()+1500*time.Millisecond > totalBudget {
-			return slow.SearchBudget() + 1500*time.Millisecond
+		search := searchTimeout
+		if slow, ok := e.src.(SlowSource); ok && slow.SearchBudget() > search {
+			search = slow.SearchBudget()
+		}
+		if search+1500*time.Millisecond > budget {
+			budget = search + 1500*time.Millisecond
+		}
+		// A voice lookup searches first and then resolves, both on the same clock.
+		if b := search + resolveBudget(e.src, totalBudget); b > budget {
+			budget = b
 		}
 	}
-	return totalBudget
+	return budget
 }
 
 // maxOffered bounds the songs shown that can still be picked.
@@ -1480,7 +1506,7 @@ func (s *Service) take(ctx context.Context, key string) (*Found, []Outcome, erro
 		if !on {
 			return nil, nil, ErrSourceOff
 		}
-		ctx, cancel := context.WithTimeout(ctx, 2*totalBudget)
+		ctx, cancel := context.WithTimeout(ctx, resolveBudget(e.src, 2*totalBudget))
 		defer cancel()
 		st, err := s.resolveOne(ctx, e.src, c)
 		if err != nil {

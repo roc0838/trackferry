@@ -203,10 +203,27 @@ func decode(body io.Reader, out any) error {
 	return json.Unmarshal(e.Data, out)
 }
 
+// 飞牛音乐偶尔会回一次 502，过几百毫秒就好。曲库同步因此失败没有必要，
+// 这里只补一次重试；仍然失败才交回调用方按原来的退避节奏处理。
+const badGatewayRest = 400 * time.Millisecond
+
 func (c *client) call(ctx context.Context, method, path string, q url.Values, body, out any) error {
-	resp, err := c.do(c.http, func() (*http.Request, error) { return c.request(ctx, method, path, q, body) })
+	build := func() (*http.Request, error) { return c.request(ctx, method, path, q, body) }
+	resp, err := c.do(c.http, build)
 	if err != nil {
 		return err
+	}
+	if resp.StatusCode == http.StatusBadGateway {
+		resp.Body.Close()
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(badGatewayRest):
+		}
+		resp, err = c.do(c.http, build)
+		if err != nil {
+			return err
+		}
 	}
 	defer resp.Body.Close()
 	return readAPIResponse(resp, out)

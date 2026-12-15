@@ -1,5 +1,5 @@
 appname=trackferry
-version=2.0.2
+version=2.0.3
 display_name=TrackFerry
 desc=掌管音响的神。说一句歌名，它先翻 NAS 上的曲库；曲库没有就去酷我、酷狗、咪咕、网易云找；都没有，把话还给小爱。找得到的歌可以放进小爱音箱、电视、Chromecast、DLNA 音响，也能在电脑和手机上直接听。
 source=thirdparty
@@ -16,4 +16,4 @@ service_port=18561
 checkport=false
 disable_authorization_path=false
 install_type=
-changelog=2.0.2：加排查日志：启动记录数据目录与米家、洛雪凭据文件的状态；诊断包新增米家账号状态与洛雪脚本清单；洛雪取不到直链时记下原因。
+changelog=2.0.3：洛雪取直链预算改为 8 秒，解决脚本还没返回就被掐断的问题；飞牛音乐偶发 HTTP 502 时自动重试一次；关于页头像取不到时不再反复重试。
