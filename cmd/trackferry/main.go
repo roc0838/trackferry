@@ -306,6 +306,20 @@ func serve() error {
 	}
 	logRing := logx.NewRing(1000, filepath.Join(cfg.DataDir, "events.jsonl"))
 	log = logx.NewWithRing(os.Stdout, os.Getenv("TRACKFERRY_LOG"), os.Getenv("TRACKFERRY_DEBUG") != "", logRing)
+	// 升级以后又要重新扫码，十有八九是数据目录换了地方，或者米家的登录文件没了。
+	// 每次启动都把这些文件记一行，导出的诊断包里就有前后可比对的证据。
+	log.Info("启动自检　数据目录", "目录", cfg.DataDir, "版本", version, "提交", commit)
+	for _, name := range []string{"config.yaml", "trackferry.db", "private/xiaomi.json", "private/setup_code", "private/lx.json"} {
+		fi, err := os.Stat(filepath.Join(cfg.DataDir, name))
+		switch {
+		case err == nil:
+			log.Info("启动自检　数据文件", "文件", name, "字节", fi.Size(), "修改时间", fi.ModTime().Format(time.RFC3339))
+		case errors.Is(err, os.ErrNotExist):
+			log.Info("启动自检　数据文件不存在", "文件", name)
+		default:
+			log.Warn("启动自检　数据文件读不到", "文件", name, "原因", err)
+		}
+	}
 	st, err := store.Open(ctx, filepath.Join(cfg.DataDir, "trackferry.db"))
 	if err != nil {
 		return err
@@ -348,6 +362,9 @@ func serve() error {
 	if err != nil {
 		return err
 	}
+	acct := xm.Status()
+	log.Info("米家　账号状态", "已关联", acct.Linked, "需要重新扫码", acct.RelinkRequired,
+		"用户", acct.UserID, "关联时间", acct.LinkedAt.Format(time.RFC3339), "拿到令牌", acct.TokenObtained.Format(time.RFC3339))
 	go xm.Run(ctx)
 	hub := live.New()
 	// 页面里改过的地址存在设置里，优先于配置文件；这样装完能自己修，不用改文件重启。

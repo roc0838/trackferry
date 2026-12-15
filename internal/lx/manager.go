@@ -334,7 +334,15 @@ func (m *Manager) Resolve(ctx context.Context, platform string, song map[string]
 		why = append(why, it.Name+"：没给出地址")
 	}
 	if tried == 0 {
+		if m.log != nil {
+			title, _ := song["name"].(string)
+			m.log.Warn("洛雪　取直链失败", "平台", PlatformName(platform), "歌名", title, "音质", quality, "原因", "没有支持这个平台的脚本")
+		}
 		return "", fmt.Errorf("还没有能解析%s的脚本", PlatformName(platform))
+	}
+	if m.log != nil {
+		title, _ := song["name"].(string)
+		m.log.Warn("洛雪　取直链失败", "平台", PlatformName(platform), "歌名", title, "音质", quality, "原因", strings.Join(why, "；"))
 	}
 	return "", fmt.Errorf("%s", strings.Join(why, "；"))
 }

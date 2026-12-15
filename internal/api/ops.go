@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -179,6 +180,46 @@ func (s *Server) diagnosticsExport(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// 米家：只导出状态和凭据文件在不在。Status 里的用户 ID 已经打码，令牌一律不碰。
+	account := map[string]any{}
+	if s.Xiaomi != nil {
+		st := s.Xiaomi.Status()
+		account = map[string]any{
+			"linked":            st.Linked,
+			"user_id":           st.UserID,
+			"linked_at":         st.LinkedAt,
+			"token_obtained_at": st.TokenObtained,
+			"relink_required":   st.RelinkRequired,
+		}
+	}
+	cred := map[string]any{"exists": false}
+	if fi, err := os.Stat(filepath.Join(s.Config.DataDir, "private", "xiaomi.json")); err == nil {
+		cred = map[string]any{"exists": true, "bytes": fi.Size(), "modified_at": fi.ModTime().UTC().Format(time.RFC3339)}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		cred["error"] = err.Error()
+	}
+	account["credentials_file"] = cred
+
+	// 洛雪：只导出脚本名、开关和支持的能力，不导出脚本代码与取到的地址。
+	lxInfo := map[string]any{"installed": s.Lx != nil}
+	if s.Lx != nil {
+		list := s.Lx.List()
+		scripts := make([]map[string]any, 0, len(list))
+		on := 0
+		for _, sc := range list {
+			if sc.Enabled {
+				on++
+			}
+			scripts = append(scripts, map[string]any{
+				"name": sc.Name, "enabled": sc.Enabled, "bytes": sc.Size,
+				"added_at": sc.AddedAt, "error": sc.Error, "platforms": sc.Platforms,
+			})
+		}
+		lxInfo["count"] = len(list)
+		lxInfo["enabled"] = on
+		lxInfo["scripts"] = scripts
+	}
+
 	var logs []logx.Entry
 	if s.LogRing != nil {
 		logs = s.LogRing.Query("", "", "", 500)
@@ -202,6 +243,8 @@ func (s *Server) diagnosticsExport(w http.ResponseWriter, r *http.Request) {
 		"devices":  dlist,
 		"library":  libSummary,
 		"subsonic": subList,
+		"account":  account,
+		"lx":       lxInfo,
 		"logs":     logs,
 	}
 
